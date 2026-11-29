@@ -23,6 +23,10 @@ on:
       scheme:
         description: The scheme to archive
         required: true
+      flutter:
+        description: For a Flutter app, the Flutter version to build with; the project is then <app>/ios/Runner.xcodeproj
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -67,6 +71,20 @@ jobs:
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
           printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${{ vars.ASC_KEY_ID }}.p8
+      - name: Flutter
+        if: inputs.flutter != ''
+        working-directory: app
+        env:
+          FLUTTER: ${{ inputs.flutter }}
+          PROJECT: ${{ inputs.project }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter --version
+          flutter pub get
+          (cd "$(dirname "$(dirname "$PROJECT")")" && flutter build ios --config-only --release --build-name "$VERSION")
       - name: Profiles
         working-directory: app
         env:
@@ -95,8 +113,12 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -quiet
           set -- "$RUNNER_TEMP/export"/*.ipa
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "the export wrote no single .ipa" >&2; exit 1; }
+          name=$(basename "$1" .ipa)
+          if [ "$name" = Runner ]; then
+            name=$(plutil -extract CFBundleDisplayName raw "$RUNNER_TEMP/archive.xcarchive/Products/Applications/Runner.app/Info.plist")
+          fi
           mkdir "$RUNNER_TEMP/out"
-          cp "$1" "$RUNNER_TEMP/out/$(basename "$1" .ipa)-$VERSION.ipa"
+          cp "$1" "$RUNNER_TEMP/out/$name-$VERSION.ipa"
           ls -l "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v4
         with:

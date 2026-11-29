@@ -2,7 +2,7 @@
 
 build-ios archives, signs and uploads Excelano's iOS apps on GitHub's hosted Xcode runner, so a release is built with the Xcode and SDK that App Store Connect requires without a Mac of that generation on hand. `build-release` and `ship-appstore` in `excelano/shipping` dispatch its workflows; nobody runs them by hand in the course of a release.
 
-The `build` workflow checks out an app's repository at a commit, signs every target under the app's bundle id with the runner's own Apple Distribution certificate and the App Store profile for that bundle id, and keeps the exported `.ipa` as the run's artifact. The `upload` workflow takes the `.ipa` attached to an app's GitHub release, validates it with `altool`, and uploads it to App Store Connect.
+The `build` workflow checks out an app's repository at a commit, signs every target under the app's bundle id with the runner's own Apple Distribution certificate and the App Store profile for that bundle id, and keeps the exported `.ipa` as the run's artifact. For a Flutter app, the `build` workflow's `flutter` input names the Flutter version: the runner installs that Flutter, generates the iOS project's Flutter files, and archives `<app>/ios/Runner.xcodeproj`, naming the `.ipa` after the app's display name rather than Flutter's `Runner`. The `upload` workflow takes the `.ipa` attached to an app's GitHub release, validates it with `altool`, and uploads it to App Store Connect.
 
 ## What the repository holds
 
