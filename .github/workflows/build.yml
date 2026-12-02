@@ -117,6 +117,7 @@ jobs:
           if [ "$name" = Runner ]; then
             name=$(plutil -extract CFBundleDisplayName raw "$RUNNER_TEMP/archive.xcarchive/Products/Applications/Runner.app/Info.plist")
           fi
+          name=$(printf %s "$name" | tr -d " ")
           mkdir "$RUNNER_TEMP/out"
           cp "$1" "$RUNNER_TEMP/out/$name-$VERSION.ipa"
           ls -l "$RUNNER_TEMP/out"
