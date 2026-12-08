@@ -72,15 +72,51 @@ func main() {
 	issuer := flag.String("issuer", "", "the API key's issuer id")
 	xcconfig := flag.String("xcconfig", "", "where to write the signing xcconfig")
 	plist := flag.String("export-options", "", "where to write the export options plist")
+	macProfile := flag.String("mac-profile", "", "for a Mac app, where to write its Mac App Store profile, in place of -settings, -xcconfig and -export-options")
 	flag.Parse()
-	for name, v := range map[string]string{"bundle": *bundle, "cert": *cert, "settings": *settings, "key": *key, "key-id": *keyID, "issuer": *issuer, "xcconfig": *xcconfig, "export-options": *plist} {
+	need := map[string]string{"bundle": *bundle, "cert": *cert, "key": *key, "key-id": *keyID, "issuer": *issuer}
+	if *macProfile == "" {
+		need["settings"], need["xcconfig"], need["export-options"] = *settings, *xcconfig, *plist
+	}
+	for name, v := range need {
 		if v == "" {
 			fail(fmt.Errorf("-%s is required", name))
 		}
 	}
-	if err := run(*bundle, *cert, *settings, *key, *keyID, *issuer, *xcconfig, *plist); err != nil {
+	var err error
+	if *macProfile != "" {
+		err = writeMacProfile(*bundle, *cert, *key, *keyID, *issuer, *macProfile)
+	} else {
+		err = run(*bundle, *cert, *settings, *key, *keyID, *issuer, *xcconfig, *plist)
+	}
+	if err != nil {
 		fail(err)
 	}
+}
+
+func writeMacProfile(bundle, certPath, keyPath, keyID, issuer, out string) error {
+	der, err := os.ReadFile(certPath)
+	if err != nil {
+		return err
+	}
+	token, err := mintToken(keyPath, keyID, issuer)
+	if err != nil {
+		return err
+	}
+	profiles, err := activeProfiles(token, der, "MAC_APP_STORE")
+	if err != nil {
+		return err
+	}
+	p, ok := profiles[bundle]
+	if !ok {
+		return fmt.Errorf("no active Mac App Store profile for %s lists the runner's certificate", bundle)
+	}
+	content, err := base64.StdEncoding.DecodeString(p.str("profileContent"))
+	if err != nil {
+		return fmt.Errorf("%s: %w", p.str("name"), err)
+	}
+	fmt.Printf("profile %s (%s) for %s, expires %s\n", p.str("name"), p.str("uuid"), bundle, p.str("expirationDate"))
+	return os.WriteFile(out, content, 0o644)
 }
 
 func fail(err error) {
@@ -101,7 +137,7 @@ func run(bundle, certPath, settingsPath, keyPath, keyID, issuer, xcconfigPath, p
 	if err != nil {
 		return err
 	}
-	profiles, err := activeProfiles(token, der)
+	profiles, err := activeProfiles(token, der, "IOS_APP_STORE")
 	if err != nil {
 		return err
 	}
@@ -191,10 +227,10 @@ func readTargets(path, bundle string) ([]target, error) {
 	return out, nil
 }
 
-func activeProfiles(token string, der []byte) (map[string]item, error) {
+func activeProfiles(token string, der []byte, profileType string) (map[string]item, error) {
 	out := map[string]item{}
 	next := api + "profiles?" + url.Values{
-		"filter[profileType]":  {"IOS_APP_STORE"},
+		"filter[profileType]":  {profileType},
 		"filter[profileState]": {"ACTIVE"},
 		"include":              {"bundleId,certificates"},
 		"limit":                {"200"},
