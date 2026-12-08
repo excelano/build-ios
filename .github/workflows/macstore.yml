@@ -41,6 +41,7 @@ jobs:
         with:
           repository: ${{ inputs.repo }}
           ref: ${{ inputs.tag }}
+          fetch-depth: 0
           path: app
       - uses: actions/setup-go@v5
         with:
